@@ -42,6 +42,20 @@ enum class LightPackageInstallOutcome {
     Failed,
 }
 
+enum class LightPackageUninstallOutcome {
+    AwaitingUserAction,
+    Uninstalled,
+    Cancelled,
+    Failed,
+}
+
+data class LightPackageUninstallResult(
+    val requestId: Int,
+    val packageName: String?,
+    val outcome: LightPackageUninstallOutcome,
+    val message: String?,
+)
+
 data class LightPackageInstallResult(
     val sessionId: Int,
     val packageName: String?,
@@ -183,12 +197,86 @@ class LightPackageInstaller internal constructor(private val androidContext: Con
         androidContext.requirePackageInstallCapability()
         LightPackageInstallResultStore.clear(androidContext, sessionId)
     }
+
+    /**
+     * Starts a PackageInstaller uninstall for an already-installed package. Android
+     * shows its own confirmation, including when Borealis is the installer of record.
+     * Returns the session id used to track the request via [uninstallResult]; Android
+     * may never deliver a result broadcast (only STATUS_PENDING_USER_ACTION is
+     * guaranteed), so callers MUST reconcile against [installedPackage].
+     */
+    suspend fun uninstall(packageName: String): LightPackageInstallSession =
+        withContext(Dispatchers.IO) {
+            androidContext.requirePackageInstallCapability()
+            validateUninstallRequest(packageName)
+            LightPackageUninstallResultStore.clear(androidContext, uninstallRequestId(packageName))
+            val callback = Intent(
+                androidContext,
+                LightPackageUninstallReceiver::class.java,
+            ).apply {
+                putExtra(EXTRA_LIGHT_UNINSTALL_REQUEST_ID, uninstallRequestId(packageName))
+                putExtra(EXTRA_LIGHT_EXPECTED_PACKAGE, packageName)
+            }
+            val pending = PendingIntent.getBroadcast(
+                androidContext,
+                uninstallRequestId(packageName),
+                callback,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            )
+            try {
+                androidContext.packageManager.packageInstaller.uninstall(
+                    packageName,
+                    pending.intentSender,
+                )
+            } catch (error: Exception) {
+                throw LightPackageInstallException("Could not start the uninstall.", error)
+            }
+            LightPackageInstallSession(uninstallRequestId(packageName))
+        }
+
+    fun uninstallResult(requestId: Int): LightPackageUninstallResult? {
+        androidContext.requirePackageInstallCapability()
+        return LightPackageUninstallResultStore.read(androidContext, requestId)
+    }
+
+    fun clearUninstallResult(requestId: Int) {
+        androidContext.requirePackageInstallCapability()
+        LightPackageUninstallResultStore.clear(androidContext, requestId)
+    }
+
+    /** Re-derives the deterministic id used by [uninstall], [uninstallResult], and [clearUninstallResult]. */
+    fun uninstallRequestId(packageName: String): Int {
+        androidContext.requirePackageInstallCapability()
+        return uninstallRequestIdFor(packageName)
+    }
 }
 
 internal const val EXTRA_LIGHT_SESSION_ID =
     "com.thelightphone.sdk.install.extra.SESSION_ID"
 internal const val EXTRA_LIGHT_EXPECTED_PACKAGE =
     "com.thelightphone.sdk.install.extra.EXPECTED_PACKAGE"
+
+internal const val EXTRA_LIGHT_UNINSTALL_REQUEST_ID =
+    "com.thelightphone.sdk.install.extra.UNINSTALL_REQUEST_ID"
+
+/**
+ * PackageInstaller.Uninstall requires a status receiver even though result delivery
+ * is unreliable beyond the initial pending-user-action status.
+ */
+internal fun uninstallRequestIdFor(packageName: String): Int {
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest("com.thelightphone.sdk.install.uninstall:$packageName".toByteArray(Charsets.UTF_8))
+    return ((digest[0].toInt() and 0x7F or 0x40) shl 24) or
+        ((digest[1].toInt() and 0xFF) shl 16) or
+        ((digest[2].toInt() and 0xFF) shl 8) or
+        (digest[3].toInt() and 0xFF)
+}
+
+internal fun validateUninstallRequest(packageName: String) {
+    if (packageName.isBlank() || packageName.any(Char::isWhitespace)) {
+        throw LightPackageInstallException("A package name is required.")
+    }
+}
 
 private val INSTALL_NAME_PATTERN = Regex("^[A-Za-z0-9._-]+\\.apk$")
 
@@ -308,4 +396,48 @@ internal object LightPackageInstallResultStore {
     }
 
     private fun prefix(sessionId: Int): String = "$sessionId:"
+}
+
+internal object LightPackageUninstallResultStore {
+    private const val PREFERENCES = "LIGHT_PACKAGE_UNINSTALL_RESULTS"
+
+    fun write(context: Context, result: LightPackageUninstallResult) {
+        val prefix = prefix(result.requestId)
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+            .putString(prefix + "outcome", result.outcome.name)
+            .apply {
+                if (result.packageName == null) remove(prefix + "package")
+                else putString(prefix + "package", result.packageName)
+                if (result.message == null) remove(prefix + "message")
+                else putString(prefix + "message", result.message)
+            }
+            .apply()
+    }
+
+    fun read(context: Context, requestId: Int): LightPackageUninstallResult? {
+        val prefix = prefix(requestId)
+        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val outcome = preferences.getString(prefix + "outcome", null)
+            ?.let { stored ->
+                LightPackageUninstallOutcome.entries.firstOrNull { it.name == stored }
+            }
+            ?: return null
+        return LightPackageUninstallResult(
+            requestId = requestId,
+            packageName = preferences.getString(prefix + "package", null),
+            outcome = outcome,
+            message = preferences.getString(prefix + "message", null),
+        )
+    }
+
+    fun clear(context: Context, requestId: Int) {
+        val prefix = prefix(requestId)
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+            .remove(prefix + "outcome")
+            .remove(prefix + "package")
+            .remove(prefix + "message")
+            .apply()
+    }
+
+    private fun prefix(requestId: Int): String = "$requestId:"
 }

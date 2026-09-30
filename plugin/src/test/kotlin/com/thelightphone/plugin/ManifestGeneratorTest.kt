@@ -141,17 +141,18 @@ class ManifestGeneratorTest {
     }
 
     @Test
-    fun `package install capability emits marker and non-exported receiver`() {
+    fun `package install capability emits marker and non-exported receivers`() {
         val xml = render(capabilities = listOf("package-install-request"))
 
         assertTrue(xml.contains("""android:name="com.thelightphone.sdk.CAPABILITY_PACKAGE_INSTALL_REQUEST""""))
-        assertTrue(xml.contains("""android:name="com.thelightphone.sdk.install.LightPackageInstallReceiver""""))
-        assertTrue(
-            Regex(
-                """<receiver\s+android:name="com\.thelightphone\.sdk\.install\.LightPackageInstallReceiver"\s+android:exported="false"\s*/>"""
-            ).containsMatchIn(xml),
-            "expected a non-exported install receiver; got:\n$xml",
-        )
+        listOf("LightPackageInstallReceiver", "LightPackageUninstallReceiver").forEach { receiver ->
+            assertTrue(
+                Regex(
+                    """<receiver\s+android:name="com\.thelightphone\.sdk\.install\.$receiver"\s+android:exported="false"\s*/>"""
+                ).containsMatchIn(xml),
+                "expected a non-exported $receiver; got:\n$xml",
+            )
+        }
     }
 
     @Test
@@ -161,6 +162,7 @@ class ManifestGeneratorTest {
         assertFalse(xml.contains("android.permission.REQUEST_INSTALL_PACKAGES"))
         assertFalse(xml.contains("CAPABILITY_PACKAGE_INSTALL_REQUEST"))
         assertFalse(xml.contains("LightPackageInstallReceiver"))
+        assertFalse(xml.contains("LightPackageUninstallReceiver"))
     }
 
     @Test

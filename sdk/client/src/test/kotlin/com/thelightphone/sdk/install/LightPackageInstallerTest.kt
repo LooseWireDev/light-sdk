@@ -91,4 +91,35 @@ class LightPackageInstallerTest {
             root.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `uninstall ids are deterministic per package`() {
+        assertEquals(
+            uninstallRequestIdFor("com.example.bank"),
+            uninstallRequestIdFor("com.example.bank"),
+        )
+    }
+
+    @Test
+    fun `uninstall ids differ across packages and stay positive`() {
+        val packages = listOf("com.example.bank", "com.example.shop", "com.loosewire.borealis")
+        val ids = packages.map(::uninstallRequestIdFor).toSet()
+
+        assertEquals(packages.size, ids.size)
+        assertEquals(packages.size, ids.count { it > 0 })
+    }
+
+    @Test
+    fun `uninstall request rejects blank and whitespace package names`() {
+        listOf("", "   ", "com.example bank").forEach { packageName ->
+            assertFailsWith<LightPackageInstallException> {
+                validateUninstallRequest(packageName)
+            }
+        }
+    }
+
+    @Test
+    fun `uninstall request accepts a dotted package name`() {
+        validateUninstallRequest("com.example.bank")
+    }
 }
