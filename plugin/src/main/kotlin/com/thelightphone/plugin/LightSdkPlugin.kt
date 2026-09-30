@@ -19,6 +19,7 @@ class LightSdkPlugin : Plugin<Project> {
         val EXACT_ALLOWED_DEPENDENCIES = setOf(
             "com.auroraoss:gplayapi:3.6.4",
             "com.google.protobuf:protobuf-java:4.34.1",
+            "com.google.crypto.tink:tink:1.20.0",
         )
 
         private val PREFIX_ALLOWED_DEPENDENCIES = setOf(

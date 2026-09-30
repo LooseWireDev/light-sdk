@@ -395,6 +395,17 @@ class LightSdkPluginValidationTest {
         assertFalse(LightSdkPlugin().isAllowed("com.google.protobuf", "protobuf-javalite", "4.34.1"))
     }
 
+    @Test
+    fun `tink signature verifier is allowed only at its pinned coordinate`() {
+        assertTrue(LightSdkPlugin().isAllowed("com.google.crypto.tink", "tink", "1.20.0"))
+        assertFalse(LightSdkPlugin().isAllowed("com.google.crypto.tink", "tink", "1.20.1"))
+        assertFalse(LightSdkPlugin().isAllowed("com.google.crypto.tink", "tink", "1.19.0"))
+        assertFalse(LightSdkPlugin().isAllowed("com.google.crypto.tink", "tink", "1.+"))
+        assertFalse(LightSdkPlugin().isAllowed("com.google.crypto.tink", "tink"))
+        assertFalse(LightSdkPlugin().isAllowed("com.google.crypto.tink", "tink-untrusted", "1.20.0"))
+        assertFalse(LightSdkPlugin().isAllowed("com.google.crypto.tink.untrusted", "tink", "1.20.0"))
+    }
+
     // ---------------------------------------------------------------------
     // INTERNAL_CONFIG_PREFIXES no longer skips ksp
     // ---------------------------------------------------------------------
