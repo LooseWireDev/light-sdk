@@ -136,6 +136,7 @@ class ManifestGeneratorTest {
         val xml = render(capabilities = listOf("package-install-request"))
 
         assertTrue(xml.contains("""<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />"""))
+        assertTrue(xml.contains("""<uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />"""))
         assertTrue(xml.contains("""<uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />"""))
         assertTrue(xml.contains("""<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />"""))
     }

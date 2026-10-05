@@ -220,6 +220,7 @@ object LightToolPolicy {
         ),
         PACKAGE_INSTALL_REQUEST to listOf(
             "android.permission.REQUEST_INSTALL_PACKAGES",
+            "android.permission.REQUEST_DELETE_PACKAGES",
             "android.permission.QUERY_ALL_PACKAGES",
             "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
         ),
